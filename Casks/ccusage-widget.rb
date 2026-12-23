@@ -18,6 +18,9 @@ cask "ccusage-widget" do
   # scripts/install.sh, so a cask install is self-sufficient.
   # `postflight_steps` is the current stanza (Homebrew >= 7.0.22);
   # the deprecated `postflight` block keeps older Homebrew working.
+  # Feature-detect instead of comparing HOMEBREW_VERSION: dev checkouts
+  # report e.g. "7.0.22-76-g445fba2", which Gem::Version treats as a
+  # prerelease of 7.0.22 and would pick the wrong branch.
   refresh_label = "com.xuyao.ccusage-widget.refresh"
   refresh_script = "/Applications/CCUsageWidget.app/Contents/Resources/refresh-usage.sh"
   refresh_plist = <<~XML
@@ -49,7 +52,7 @@ cask "ccusage-widget" do
     launchctl kickstart -k "gui/$(id -u)/#{refresh_label}" 2>/dev/null || true
   SH
 
-  if Gem::Version.new(HOMEBREW_VERSION) >= Gem::Version.new("7.0.22")
+  if respond_to?(:postflight_steps)
     postflight_steps do
       mkdir_p "~/Library/LaunchAgents"
       mkdir_p "~/Library/Logs"
