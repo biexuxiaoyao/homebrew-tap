@@ -16,18 +16,18 @@ cask "ccusage-widget" do
 
   # Register the launchd refresh job (every 600s), mirroring the repo's
   # scripts/install.sh, so a cask install is self-sufficient.
-  # `postflight_steps` is the current stanza (Homebrew >= 7.0.22);
-  # the deprecated `postflight` block keeps older Homebrew working.
-  # Feature-detect instead of comparing HOMEBREW_VERSION: dev checkouts
-  # report e.g. "7.0.22-76-g445fba2", which Gem::Version treats as a
-  # prerelease of 7.0.22 and would pick the wrong branch.
+  #
+  # Deliberately uses the `postflight` block (deprecated on Homebrew
+  # >= 7.0.22 in favour of `postflight_steps`) instead of migrating: the
+  # cask step sandbox runs with a throwaway HOME and blocks the launchd
+  # bootstrap XPC, so `launchctl bootstrap` from a `postflight_steps`
+  # `run` step fails with "Bootstrap failed: 5: Input/output error"
+  # (verified against Homebrew 7.0.22). The block runs inside the brew
+  # process itself, unsandboxed, and works on every Homebrew version.
+  # The deprecation warning is expected until upstream gives cask steps
+  # a sandbox exception for launchd.
   refresh_label = "com.xuyao.ccusage-widget.refresh"
   refresh_script = "/Applications/CCUsageWidget.app/Contents/Resources/refresh-usage.sh"
-  # The cask sandbox child runs with HOME pointing at a throwaway directory,
-  # so "~/..." inside steps resolves to the fake home. Anchor everything to
-  # the real home: `base: :home` for step paths, and Dir.home (evaluated in
-  # the parent process when the cask loads) inside the shell snippet.
-  refresh_plist_path = "#{Dir.home}/Library/LaunchAgents/#{refresh_label}.plist"
   refresh_plist = <<~XML
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -51,42 +51,33 @@ cask "ccusage-widget" do
     </dict>
     </plist>
   XML
-  refresh_shell = <<~SH
-    launchctl bootout "gui/$(id -u)/#{refresh_label}" 2>/dev/null || true
-    launchctl bootstrap "gui/$(id -u)" "#{refresh_plist_path}"
-    launchctl kickstart -k "gui/$(id -u)/#{refresh_label}" 2>/dev/null || true
-  SH
 
-  if respond_to?(:postflight_steps)
-    postflight_steps do
-      mkdir_p "Library/Logs", base: :home
-      write_file "Library/LaunchAgents/#{refresh_label}.plist", refresh_plist, base: :home
-      # bootstrap's exit status decides success; bootout/kickstart are
-      # best-effort. A real failure should surface, not be swallowed.
-      run "/bin/zsh", args: ["-c", refresh_shell], must_succeed: true, print_stderr: false
-    end
-  else
-    postflight do
-      agents = File.join(Dir.home, "Library", "LaunchAgents")
-      logs = File.join(Dir.home, "Library", "Logs")
-      plist = File.join(agents, "#{refresh_label}.plist")
-      require "fileutils"
-      FileUtils.mkdir_p(agents)
-      FileUtils.mkdir_p(logs)
-      File.write(plist, refresh_plist)
-      # Best-effort (re)load; mirrors install.sh's bootout/bootstrap/kickstart.
-      system_command "/bin/launchctl",
-                     args:         ["bootout", "gui/#{Process.uid}/#{refresh_label}"],
-                     must_succeed: false,
-                     print_stderr: false
-      system_command "/bin/launchctl",
-                     args:         ["bootstrap", "gui/#{Process.uid}", plist],
-                     must_succeed: false,
-                     print_stderr: false
-      system_command "/bin/launchctl",
-                     args:         ["kickstart", "-k", "gui/#{Process.uid}/#{refresh_label}"],
-                     must_succeed: false,
-                     print_stderr: false
+  postflight do
+    agents = File.join(Dir.home, "Library", "LaunchAgents")
+    logs = File.join(Dir.home, "Library", "Logs")
+    plist = File.join(agents, "#{refresh_label}.plist")
+    require "fileutils"
+    FileUtils.mkdir_p(agents)
+    FileUtils.mkdir_p(logs)
+    File.write(plist, refresh_plist)
+
+    # Best-effort (re)load; mirrors install.sh's bootout/bootstrap/kickstart.
+    # A bootout failure just means the job was not loaded yet.
+    system_command "/bin/launchctl",
+                   args:         ["bootout", "gui/#{Process.uid}/#{refresh_label}"],
+                   must_succeed: false,
+                   print_stderr: false
+    result = system_command "/bin/launchctl",
+                            args:         ["bootstrap", "gui/#{Process.uid}", plist],
+                            must_succeed: false,
+                            print_stderr: false
+    system_command "/bin/launchctl",
+                   args:         ["kickstart", "-k", "gui/#{Process.uid}/#{refresh_label}"],
+                   must_succeed: false,
+                   print_stderr: false
+    unless result.success?
+      opoo "Could not load the launchd refresh job automatically. Enable it manually with:\n" \
+           "  launchctl bootstrap gui/$UID #{plist}"
     end
   end
 
