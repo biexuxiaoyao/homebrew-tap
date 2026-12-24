@@ -1,3 +1,20 @@
+# Tap maintenance (biexuxiaoyao/homebrew-tap):
+# For every new release of biexuxiaoyao/ccusage-widget, update the three
+# release-dependent fields below — `version`, `sha256` (digest from the
+# release's *.sha256 asset, bare-filename convention), and `url` (this
+# cask interpolates the version into the URL, so in practice only
+# `version` and `sha256` change unless the asset naming scheme changes) —
+# then verify and push:
+#
+#   brew fetch --cask ccusage-widget   # downloads + verifies sha256 (gate)
+#   brew audit --cask ccusage-widget   # optional style/lint gate
+#   brew info --cask ccusage-widget
+#
+# Signing status (honest note): release zips are ad-hoc signed (codesign -)
+# and NOT notarized, matching the main repo README. Depending on the
+# quarantine attribute Homebrew applies, Gatekeeper may block first launch;
+# right-click CCUsageWidget.app → Open once to allow it. This is expected
+# for ad-hoc builds, not a cask defect.
 cask "ccusage-widget" do
   version "1.0.1"
   sha256 "be8c6ec551abca1efe8541824c425c8bec6c174c55dacfc36add02928d7e22ec"
@@ -91,6 +108,10 @@ cask "ccusage-widget" do
   ]
 
   caveats <<~EOS
+    Signing: the release zip is ad-hoc signed and NOT notarized. If macOS
+    blocks first launch, right-click /Applications/CCUsageWidget.app and
+    choose Open once (same guidance as the main repo README).
+
     CCUsageWidget needs Node.js and ccusage on PATH:
       npm install -g ccusage
 
