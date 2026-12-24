@@ -23,6 +23,11 @@ cask "ccusage-widget" do
   # prerelease of 7.0.22 and would pick the wrong branch.
   refresh_label = "com.xuyao.ccusage-widget.refresh"
   refresh_script = "/Applications/CCUsageWidget.app/Contents/Resources/refresh-usage.sh"
+  # The cask sandbox child runs with HOME pointing at a throwaway directory,
+  # so "~/..." inside steps resolves to the fake home. Anchor everything to
+  # the real home: `base: :home` for step paths, and Dir.home (evaluated in
+  # the parent process when the cask loads) inside the shell snippet.
+  refresh_plist_path = "#{Dir.home}/Library/LaunchAgents/#{refresh_label}.plist"
   refresh_plist = <<~XML
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -48,16 +53,17 @@ cask "ccusage-widget" do
   XML
   refresh_shell = <<~SH
     launchctl bootout "gui/$(id -u)/#{refresh_label}" 2>/dev/null || true
-    launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/#{refresh_label}.plist"
+    launchctl bootstrap "gui/$(id -u)" "#{refresh_plist_path}"
     launchctl kickstart -k "gui/$(id -u)/#{refresh_label}" 2>/dev/null || true
   SH
 
   if respond_to?(:postflight_steps)
     postflight_steps do
-      mkdir_p "~/Library/LaunchAgents"
-      mkdir_p "~/Library/Logs"
-      write_file "~/Library/LaunchAgents/#{refresh_label}.plist", refresh_plist
-      run "/bin/zsh", args: ["-c", refresh_shell], must_succeed: false, print_stderr: false
+      mkdir_p "Library/Logs", base: :home
+      write_file "Library/LaunchAgents/#{refresh_label}.plist", refresh_plist, base: :home
+      # bootstrap's exit status decides success; bootout/kickstart are
+      # best-effort. A real failure should surface, not be swallowed.
+      run "/bin/zsh", args: ["-c", refresh_shell], must_succeed: true, print_stderr: false
     end
   else
     postflight do
