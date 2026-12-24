@@ -16,8 +16,8 @@
 # right-click CCUsageWidget.app → Open once to allow it. This is expected
 # for ad-hoc builds, not a cask defect.
 cask "ccusage-widget" do
-  version "1.0.1"
-  sha256 "be8c6ec551abca1efe8541824c425c8bec6c174c55dacfc36add02928d7e22ec"
+  version "1.1.0"
+  sha256 "19694dc66dada932ee854b3527e1696957b39074365dc88f41729db1467e1324"
 
   url "https://github.com/biexuxiaoyao/ccusage-widget/releases/download/v#{version}/CCUsageWidget-#{version}-macOS.zip"
   name "CCUsageWidget"
